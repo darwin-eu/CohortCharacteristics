@@ -53,7 +53,7 @@ tableCohortOverlap <- function(result,
       header = header,
       groupColumn = groupColumn,
       hide = hide,
-      rename = c("CDM name" = "cdm_name"),
+      rename = character(),
       modifyResults = \(x, ...) {
         if (uniqueCombinations) {
           x <- getUniqueCombinationsSr(x)

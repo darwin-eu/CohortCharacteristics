@@ -14,6 +14,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+demographicsOptions <- c(
+  "age", "sex", "prior_observation", "future_observation", "days_in_cohort",
+  "days_to_next_record", "cohort_start_date", "cohort_end_date",
+  "age_in_months", "cohort_start_year", "cohort_start_month",
+  "cohort_end_year", "cohort_end_month"
+)
+
 #' Summarise characteristics of cohorts in a cohort table
 #'
 #' @inheritParams cohortDoc
@@ -21,10 +28,39 @@
 #' @inheritParams strataDoc
 #' @param counts TRUE or FALSE. If TRUE, record and person counts will
 #' be produced.
-#' @param demographics TRUE or FALSE. If TRUE, patient demographics (cohort
-#' start date, cohort end date, age, sex, prior observation, and future
-#' observation will be summarised).
-#' @param ageGroup A list of age groups to stratify results by.
+#' @param demographics A character vector indicating which demographic variables
+#' to include in the characterisation, in the order supplied. The following
+#' options are allowed:
+#' - **age** Age in years measured at cohort_start_date.
+#' - **age_in_months** Age in months measured at cohort_start_date.
+#' - **sex** Male and Female percentages.
+#' - **prior_observation** Prior number of days in observation at
+#' cohort_start_date.
+#' - **future_observation** Future number of days in observation since
+#' cohort_start_date.
+#' - **days_in_cohort** Number of days in the cohort, calculated as:
+#' cohort_end_date - cohort_start_date + 1.
+#' - **days_to_next_record** Number of days from one record the the following
+#' record entry, calculated as: next_cohort_start_date - cohort_end_date.
+#' - **cohort_start_date**
+#' - **cohort_start_year** year of the cohort_start_date.
+#' - **cohort_start_month** year and month of the cohort_start_date.
+#' Min/max, mean, median and quantiles are rounded to the nearest month and
+#' formatted as YYYY-MM.
+#' Standard deviation is returned as a numeric value measured in months.
+#' - **cohort_end_date**
+#' - **cohort_end_year** year of the cohort_end_date.
+#' - **cohort_end_month** year and month of the cohort_end_date, summarised as
+#' for cohort_start_month.
+#'
+#' Legacy: for backwards compatibility if `demographics = TRUE` the following
+#' values will be included: c("age", "sex", "prior_observation",
+#' "future_observation", "days_in_cohort", "days_to_next_record",
+#' "cohort_start_date", "cohort_end_date"), if `demographics = FALSE` then
+#' character() will be used.
+#' @param ageGroup A list of age groups. Age groups appear
+#' after `age`, or after `age_in_months` if `age` is not included, or at the end
+#' of the demographics if neither is included.
 #' @param tableIntersectFlag A list of arguments that uses
 #' PatientProfiles::addTableIntersectFlag() to add variables to summarise.
 #' @param tableIntersectCount A list of arguments that uses
@@ -98,7 +134,12 @@ summariseCharacteristics <- function(cohort,
                                      cohortId = NULL,
                                      strata = list(),
                                      counts = TRUE,
-                                     demographics = TRUE,
+                                     demographics = c(
+                                       "age", "sex", "prior_observation",
+                                       "future_observation", "days_in_cohort",
+                                       "days_to_next_record",
+                                       "cohort_start_date", "cohort_end_date"
+                                     ),
                                      ageGroup = NULL,
                                      tableIntersectFlag = list(),
                                      tableIntersectCount = list(),
@@ -119,7 +160,18 @@ summariseCharacteristics <- function(cohort,
   cdm <- omopgenerics::cdmReference(cohort)
   cohort <- omopgenerics::validateCohortArgument(cohort)
   cohortId <- omopgenerics::validateCohortIdArgument({{cohortId}}, cohort)
-  omopgenerics::assertLogical(demographics, length = 1)
+
+  # legacy support
+  if (isTRUE(demographics)) {
+    demographics <- c(
+      "age", "sex", "prior_observation", "future_observation", "days_in_cohort",
+      "days_to_next_record", "cohort_start_date", "cohort_end_date"
+    )
+  } else if (isFALSE(demographics)) {
+    demographics <- character()
+  }
+  omopgenerics::assertChoice(demographics, demographicsOptions, unique = TRUE)
+
   cdm <- omopgenerics::validateCdmArgument(cdm)
   strata <- omopgenerics::validateStrataArgument(strata = strata, table = cohort)
   ageGroup <- omopgenerics::validateAgeGroupArgument(ageGroup)
@@ -153,7 +205,7 @@ summariseCharacteristics <- function(cohort,
   # return empty result if no analyses chosen
   if (length(strata) == 0 &&
     isFALSE(counts) &&
-    isFALSE(demographics) &&
+    length(demographics) == 0 &&
     is.null(ageGroup) &&
     length(tableIntersectFlag) == 0 &&
     length(tableIntersectCount) == 0 &&
@@ -217,92 +269,22 @@ summariseCharacteristics <- function(cohort,
   pref <- omopgenerics::tmpPrefix()
 
   # demographics
-  if (demographics | length(ageGroup) > 0) {
-    cli::cli_alert_info("adding demographics columns")
+  if (length(demographics) > 0 || length(ageGroup) > 0) {
+    cli::cli_inform(c(i = "adding demographics columns"))
 
-    sex <- uniqueVariableName()
-    age <- uniqueVariableName()
-    priorObservation <- uniqueVariableName()
-    futureObservation <- uniqueVariableName()
-    duration <- uniqueVariableName()
-    time_from_end <- uniqueVariableName()
-    demographicsCategorical <- sex
+    # prepare the parameters
+    parameters <- demographicParameters(ageGroup, demographics)
+    ageGroup <- parameters$ageGroup
 
-    if (!is.null(ageGroup)) {
-      # update names
-      newNames <- uniqueVariableName(length(ageGroup))
-      dic <- dic |>
-        dplyr::union_all(dplyr::tibble(
-          short_name = newNames,
-          new_variable_name = names(ageGroup),
-          new_variable_level = as.character(NA),
-          table = as.character(NA),
-          window = as.character(NA),
-          value = as.character(NA)
-        ))
-      names(ageGroup) <- newNames
-      variables <- variables |>
-        updateVariables(list(categorical = newNames, demographics = newNames))
-    }
+    # update the internal dictionary of names
+    dic <- dplyr::union_all(dic, parameters$dic)
 
-    if (demographics) {
-      dic <- dic |>
-        dplyr::union_all(dplyr::tibble(
-          short_name = c(sex, age, priorObservation, futureObservation, duration, time_from_end),
-          new_variable_name = c(
-            "sex", "age", "prior_observation", "future_observation",
-            "days_in_cohort", "days_to_next_record"
-          ),
-          new_variable_level = rep(as.character(NA), 6),
-          table = as.character(NA),
-          window = as.character(NA),
-          value = as.character(NA)
-        ))
-      variables <- variables |>
-        updateVariables(list(
-          date = c("cohort_start_date", "cohort_end_date"),
-          numeric = c(priorObservation, futureObservation, age, duration, time_from_end),
-          categorical = sex,
-          demographics = c(
-            priorObservation, futureObservation, age, duration, sex,
-            "cohort_start_date", "cohort_end_date"
-          )
-        ))
-    }
+    # update the variables labels
+    variables <- updateVariables(variables, parameters$variables)
 
-    # add demographics
-    cohort <- cohort |>
-      PatientProfiles::addDemographics(
-        ageGroup = ageGroup,
-        missingAgeGroupValue = "Unknown",
-        sex = demographics,
-        sexName = sex,
-        missingSexValue = "Unknown",
-        age = demographics,
-        ageName = age,
-        priorObservation = demographics,
-        priorObservationName = priorObservation,
-        futureObservation = demographics,
-        futureObservationName = futureObservation,
-        name = omopgenerics::uniqueTableName(prefix = pref)
-      ) |>
-      dplyr::group_by(.data$cohort_definition_id, .data$subject_id) |>
-      dplyr::mutate(next_start = dplyr::lead(.data$cohort_start_date, order_by = .data$cohort_start_date)) |>
-      dplyr::ungroup() |>
-      dplyr::mutate(
-        !!duration := as.integer(clock::date_count_between(
-          start = .data$cohort_start_date,
-          end = .data$cohort_end_date,
-          precision = "day"
-        )) + 1L,
-        !!time_from_end := as.integer(clock::date_count_between(
-          start = .data$cohort_end_date,
-          end = .data$next_start,
-          precision = "day"
-        ))
-      ) |>
-      dplyr::select(!"next_start") |>
-      dplyr::compute(name = omopgenerics::uniqueTableName(prefix = pref))
+    # add demographic variables
+    nm <- omopgenerics::uniqueTableName(prefix = pref)
+    cohort <- addDemographicVariables(cohort, parameters, nm)
   }
 
   # intersects
@@ -420,8 +402,10 @@ summariseCharacteristics <- function(cohort,
   #summarise results
   results <- purrr::map(cohortId, \(x) {
 
+    # summariseResult uses the column order to order variables.
     cohortX <- cohort |>
       dplyr::filter(.data$cohort_definition_id == .env$x) |>
+      dplyr::select(dplyr::all_of(variables$demographics), dplyr::everything()) |>
       dplyr::collect()
 
     cohortName <- omopgenerics::settings(cohort) |>
@@ -446,6 +430,17 @@ summariseCharacteristics <- function(cohort,
     omopgenerics::bind() |>
     dplyr::mutate(cdm_name = omopgenerics::cdmName(cdm))
 
+  # format calendar-month estimates after calculating them numerically
+  monthVariables <- dic$short_name[dic$new_variable_name %in% c(
+    "cohort_start_month", "cohort_end_month"
+  )]
+  isMonth <- results$variable_name %in% monthVariables & (
+    results$estimate_name %in% c("min", "max", "mean", "median") |
+      grepl("^q[0-9]+$", results$estimate_name)
+  )
+  results$estimate_value[isMonth] <- formatCohortMonth(results$estimate_value[isMonth])
+  results$estimate_type[isMonth] <- "character"
+
   # order result
   combinations <- getCombinations(
     dplyr::tibble(group_level = settings(cohort)$cohort_name),
@@ -453,6 +448,10 @@ summariseCharacteristics <- function(cohort,
     results |>
       dplyr::select("variable_name", "variable_level") |>
       dplyr::distinct() |>
+      dplyr::arrange(
+        match(.data$variable_name, unique(.data$variable_name)),
+        .data$variable_level
+      ) |>
       arrangeAgeGroup(ageGroup),
     results |>
       dplyr::select("estimate_name") |>
@@ -547,6 +546,13 @@ summariseCharacteristics <- function(cohort,
   cli::cli_alert_success("summariseCharacteristics finished!")
 
   return(results)
+}
+
+formatCohortMonth <- function(x) {
+  month <- round(as.numeric(x)) - 1L
+  value <- sprintf("%04d-%02d", as.integer(month %/% 12), as.integer(month %% 12 + 1L))
+  value[is.na(month)] <- NA_character_
+  return(value)
 }
 
 updateVariables <- function(variables,
@@ -676,4 +682,279 @@ variablesEstimates <- function(variables, estimates, dic) {
 
   # return both lists
   list(variables = newVariables[nms], estimates = newEstimates[nms])
+}
+demographicParameters <- function(ageGroup, demographics) {
+  dic <- list(dplyr::tibble(short = character(), new = character()))
+  variables <- list()
+  parameters <- list(ageUnit = "years")
+
+  if (!is.null(ageGroup)) {
+    # update names
+    ageGroupNames <- uniqueVariableName(length(ageGroup))
+    dic$ageGroup <- dplyr::tibble(short = ageGroupNames, new = names(ageGroup))
+    names(ageGroup) <- ageGroupNames
+    variables <- updateVariables(variables, list(categorical = ageGroupNames))
+    parameters$ageGroup <- ageGroup
+  }
+
+  if ("age" %in% demographics) {
+    parameters$age <- TRUE
+    nm <- uniqueVariableName()
+    parameters$ageName <- nm
+    parameters$ageUnit <- "years"
+    dic$age <- dplyr::tibble(short = nm, new = "age")
+    variables <- updateVariables(variables, list(numeric = nm))
+    if ("age_in_months" %in% demographics) {
+      nm2 <- uniqueVariableName()
+      parameters$age2 <- TRUE
+      parameters$age2Name <- nm2
+      parameters$age2Unit <- "months"
+      dic$age2 <- dplyr::tibble(short = nm2, new = "age_in_months")
+      variables <- updateVariables(variables, list(numeric = nm2))
+    } else {
+      parameters$age2 <- FALSE
+    }
+  } else if ("age_in_months" %in% demographics) {
+    nm <- uniqueVariableName()
+    parameters$age <- TRUE
+    parameters$ageName <- nm
+    parameters$ageUnit <- "months"
+    dic$age <- dplyr::tibble(short = nm, new = "age_in_months")
+    variables <- updateVariables(variables, list(numeric = nm))
+    parameters$age2 <- FALSE
+  } else {
+    parameters$age <- FALSE
+    parameters$age2 <- FALSE
+  }
+
+  if ("sex" %in% demographics) {
+    parameters$sex <- TRUE
+    nm <- uniqueVariableName()
+    parameters$sexName <- nm
+    dic$sex <- dplyr::tibble(short = nm, new = "sex")
+    variables <- updateVariables(variables, list(categorical = nm))
+  } else {
+    parameters$sex <- FALSE
+  }
+
+  if ("prior_observation" %in% demographics) {
+    parameters$priorObservation <- TRUE
+    nm <- uniqueVariableName()
+    parameters$priorObservationName <- nm
+    dic$priorObservation <- dplyr::tibble(short = nm, new = "prior_observation")
+    variables <- updateVariables(variables, list(numeric = nm))
+  } else {
+    parameters$priorObservation <- FALSE
+  }
+
+  if ("future_observation" %in% demographics) {
+    parameters$futureObservation <- TRUE
+    nm <- uniqueVariableName()
+    parameters$futureObservationName <- nm
+    dic$futureObservation <- dplyr::tibble(short = nm, new = "future_observation")
+    variables <- updateVariables(variables, list(numeric = nm))
+  } else {
+    parameters$futureObservation <- FALSE
+  }
+
+  if ("days_in_cohort" %in% demographics) {
+    parameters$daysInCohort <- TRUE
+    nm <- uniqueVariableName()
+    parameters$daysInCohortName <- nm
+    dic$daysInCohort <- dplyr::tibble(short = nm, new = "days_in_cohort")
+    variables <- updateVariables(variables, list(numeric = nm))
+  } else {
+    parameters$daysInCohort <- FALSE
+  }
+
+  if ("days_to_next_record" %in% demographics) {
+    parameters$daysToNextRecord <- TRUE
+    nm <- uniqueVariableName()
+    parameters$daysToNextRecordName <- nm
+    dic$daysToNextRecord <- dplyr::tibble(short = nm, new = "days_to_next_record")
+    variables <- updateVariables(variables, list(numeric = nm))
+  } else {
+    parameters$daysToNextRecord <- FALSE
+  }
+
+  if ("cohort_start_date" %in% demographics) {
+    variables <- updateVariables(variables, list(date = "cohort_start_date"))
+  }
+
+  if ("cohort_end_date" %in% demographics) {
+    variables <- updateVariables(variables, list(date = "cohort_end_date"))
+  }
+
+  if ("cohort_start_year" %in% demographics) {
+    parameters$cohortStartYear <- TRUE
+    nm <- uniqueVariableName()
+    parameters$cohortStartYearName <- nm
+    dic$cohortStartYear <- dplyr::tibble(short = nm, new = "cohort_start_year")
+    variables <- updateVariables(variables, list(numeric = nm))
+  } else {
+    parameters$cohortStartYear <- FALSE
+  }
+
+  if ("cohort_end_year" %in% demographics) {
+    parameters$cohortEndYear <- TRUE
+    nm <- uniqueVariableName()
+    parameters$cohortEndYearName <- nm
+    dic$cohortEndYear <- dplyr::tibble(short = nm, new = "cohort_end_year")
+    variables <- updateVariables(variables, list(numeric = nm))
+  } else {
+    parameters$cohortEndYear <- FALSE
+  }
+
+  if ("cohort_start_month" %in% demographics) {
+    parameters$cohortStartMonth <- TRUE
+    nm <- uniqueVariableName()
+    parameters$cohortStartMonthName <- nm
+    dic$cohortStartMonth <- dplyr::tibble(short = nm, new = "cohort_start_month")
+    variables <- updateVariables(variables, list(numeric = nm))
+  } else {
+    parameters$cohortStartMonth <- FALSE
+  }
+
+  if ("cohort_end_month" %in% demographics) {
+    parameters$cohortEndMonth <- TRUE
+    nm <- uniqueVariableName()
+    parameters$cohortEndMonthName <- nm
+    dic$cohortEndMonth <- dplyr::tibble(short = nm, new = "cohort_end_month")
+    variables <- updateVariables(variables, list(numeric = nm))
+  } else {
+    parameters$cohortEndMonth <- FALSE
+  }
+
+  parameters$dic <- dic |>
+    dplyr::bind_rows() |>
+    dplyr::rename("short_name" = "short", "new_variable_name" = "new") |>
+    dplyr::mutate(
+      new_variable_level = NA_character_,
+      table = NA_character_,
+      window = NA_character_,
+      value = NA_character_
+    )
+
+  # Keep demographics in the requested order, including columns not in dic.
+  demographicNames <- parameters$dic$short_name[
+    match(demographics, parameters$dic$new_variable_name)
+  ]
+  demographicNames <- dplyr::coalesce(demographicNames, demographics)
+  if (length(ageGroup) > 0) {
+    after <- if ("age" %in% demographics) {
+      match("age", demographics)
+    } else if ("age_in_months" %in% demographics) {
+      match("age_in_months", demographics)
+    } else {
+      length(demographics)
+    }
+    demographicNames <- append(demographicNames, names(ageGroup), after = after)
+  }
+  variables$demographics <- demographicNames
+  parameters$variables <- variables
+  parameters$addDemographics <- any(c(
+    "age", "age_in_months", "sex", "prior_observation", "future_observation"
+  ) %in% demographics) || length(ageGroup) > 0
+
+  return(parameters)
+}
+addDemographicVariables <- function(cohort, parameters, name) {
+  # add demographics with patient profiles
+  if (parameters$addDemographics) {
+    cohort <- cohort |>
+      PatientProfiles::addDemographics(
+        ageGroup = parameters$ageGroup,
+        missingAgeGroupValue = "Unknown",
+        sex = parameters$sex,
+        sexName = parameters$sexName,
+        missingSexValue = "Unknown",
+        age = parameters$age,
+        ageName = parameters$ageName,
+        ageUnit = parameters$ageUnit,
+        priorObservation = parameters$priorObservation,
+        priorObservationName = parameters$priorObservationName,
+        futureObservation = parameters$futureObservation,
+        futureObservationName = parameters$futureObservationName,
+        name = name,
+        type = "integer"
+      )
+  }
+
+  # add age a second time only when both years and months are requested
+  if (parameters$age2) {
+    cohort <- cohort |>
+      PatientProfiles::addAge(
+        ageName = parameters$age2Name,
+        ageUnit = parameters$age2Unit,
+        name = name,
+        type = "integer"
+      )
+  }
+
+  # add other variables
+  expressions <- list()
+  temporaryColumns <- character()
+
+  if (parameters$daysInCohort) {
+    expressions[[parameters$daysInCohortName]] <- rlang::expr(
+      as.integer(clock::date_count_between(
+        start = .data$cohort_start_date,
+        end = .data$cohort_end_date,
+        precision = "day"
+      )) + 1L
+    )
+  }
+
+  if (parameters$daysToNextRecord) {
+    id <- omopgenerics::uniqueId()
+    cohort <- cohort |>
+      dplyr::group_by(.data$cohort_definition_id, .data$subject_id) |>
+      dplyr::mutate(!!id := dplyr::lead(
+        .data$cohort_start_date, order_by = .data$cohort_start_date
+      )) |>
+      dplyr::ungroup()
+    expressions[[parameters$daysToNextRecordName]] <- rlang::expr(
+      as.integer(clock::date_count_between(
+        start = .data$cohort_end_date,
+        end = .data[[!!id]],
+        precision = "day"
+      ))
+    )
+    temporaryColumns <- c(temporaryColumns, id)
+  }
+
+  if (parameters$cohortStartYear) {
+    expressions[[parameters$cohortStartYearName]] <- rlang::expr(
+      as.integer(clock::get_year(.data$cohort_start_date))
+    )
+  }
+
+  if (parameters$cohortStartMonth) {
+    expressions[[parameters$cohortStartMonthName]] <- rlang::expr(
+      as.integer(12 * clock::get_year(.data$cohort_start_date)) +
+        as.integer(clock::get_month(.data$cohort_start_date))
+    )
+  }
+
+  if (parameters$cohortEndYear) {
+    expressions[[parameters$cohortEndYearName]] <- rlang::expr(
+      as.integer(clock::get_year(.data$cohort_end_date))
+    )
+  }
+
+  if (parameters$cohortEndMonth) {
+    expressions[[parameters$cohortEndMonthName]] <- rlang::expr(
+      as.integer(12 * clock::get_year(.data$cohort_end_date)) +
+        as.integer(clock::get_month(.data$cohort_end_date))
+    )
+  }
+
+  if (length(expressions) > 0) {
+    cohort <- cohort |>
+      dplyr::mutate(!!!expressions) |>
+      dplyr::select(!dplyr::any_of(temporaryColumns)) |>
+      dplyr::compute(name = name)
+  }
+
+  return(cohort)
 }

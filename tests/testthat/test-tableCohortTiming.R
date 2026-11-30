@@ -52,7 +52,7 @@ test_that("tableCohortTiming", {
     header = omopgenerics::strataColumns(timing1)
   )
   expect_true(all(c(
-    "CDM name", "Cohort name reference", "Cohort name comparator",
+    "Data source", "Cohort name reference", "Cohort name comparator",
     "Variable name", "Estimate name", "Estimate value"
   ) %in%
     colnames(tibble1)))

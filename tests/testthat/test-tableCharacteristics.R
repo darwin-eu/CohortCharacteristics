@@ -105,7 +105,7 @@ test_that("tableCharacteristics", {
   expect_true(all(class(tibble1) %in% c("tbl_df", "tbl", "data.frame")))
   expect_true(all(c(
     "Variable name", "Variable level", "Estimate name",
-    "CDM name", "Estimate value"
+    "Data source", "Estimate value"
   ) %in%
     colnames(tibble1)))
 
