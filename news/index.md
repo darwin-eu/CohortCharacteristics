@@ -1,5 +1,13 @@
 # Changelog
 
+## CohortCharacteristics 1.1.4
+
+CRAN release: 2026-11-19
+
+- Fix edge case with large scale characteristics in Databricks by
+  [@cecicampanile](https://github.com/cecicampanile) in
+  [\#423](https://github.com/darwin-eu/CohortCharacteristics/issues/423)
+
 ## CohortCharacteristics 1.1.3
 
 CRAN release: 2026-05-06

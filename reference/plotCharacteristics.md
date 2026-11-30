@@ -80,7 +80,6 @@ results <- summariseCharacteristics(
 #> window names cast to snake_case:
 #> • `-365 to -1` -> `365_to_1`
 #> ℹ summarising data
-#> ℹ summarising cohort cohort_1
 #> ℹ summarising cohort cohort_2
 #> ℹ summarising cohort cohort_3
 #> ✔ summariseCharacteristics finished!
@@ -111,6 +110,7 @@ results |>
     facet = "cdm_name",
     colour = "cohort_name"
   )
+#> Warning: No results found with `result_type == 'summarise_characteristics'`
 #> Warning: `label` cannot be a <ggplot2::element_blank> object.
 
 
