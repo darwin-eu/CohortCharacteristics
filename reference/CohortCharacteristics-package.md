@@ -35,7 +35,7 @@ Authors:
 - Nuria Mercade-Besora <nuria.mercadebesora@ndorms.ox.ac.uk>
   ([ORCID](https://orcid.org/0009-0006-7948-3747))
 
-- Marta Alcalde <marta.alcaldeherraiz@ndorms.ox.ac.uk>
+- Marta Alcalde-Herraiz <marta.alcaldeherraiz@ndorms.ox.ac.uk>
   ([ORCID](https://orcid.org/0009-0002-4405-1814))
 
 Other contributors:

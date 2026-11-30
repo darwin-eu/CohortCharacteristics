@@ -16,12 +16,13 @@
 - **Nuria Mercade-Besora**. Author.
   [](https://orcid.org/0009-0006-7948-3747)
 
-- **Marta Alcalde**. Author. [](https://orcid.org/0009-0002-4405-1814)
+- **Marta Alcalde-Herraiz**. Author.
+  [](https://orcid.org/0009-0002-4405-1814)
 
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/darwin-eu/CohortCharacteristics/blob/v1.1.4/inst/CITATION)
+[`inst/CITATION`](https://github.com/darwin-eu/CohortCharacteristics/blob/main/inst/CITATION)
 
 Du M, Prats-Uribe A, Mercadé-Besora N, Lopez-Guell K, Guo Y,
 Alcalde-Herraiz M, Chen X, Delmestri A, Man WY, Duarte-Salles T, Palomar

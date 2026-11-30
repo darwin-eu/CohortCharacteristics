@@ -10,7 +10,8 @@ summariseCharacteristics(
   cohortId = NULL,
   strata = list(),
   counts = TRUE,
-  demographics = TRUE,
+  demographics = c("age", "sex", "prior_observation", "future_observation",
+    "days_in_cohort", "days_to_next_record", "cohort_start_date", "cohort_end_date"),
   ageGroup = NULL,
   tableIntersectFlag = list(),
   tableIntersectCount = list(),
@@ -52,13 +53,56 @@ summariseCharacteristics(
 
 - demographics:
 
-  TRUE or FALSE. If TRUE, patient demographics (cohort start date,
-  cohort end date, age, sex, prior observation, and future observation
-  will be summarised).
+  A character vector indicating which demographic variables to include
+  in the characterisation, in the order supplied. The following options
+  are allowed:
+
+  - **age** Age in years measured at cohort_start_date.
+
+  - **age_in_months** Age in months measured at cohort_start_date.
+
+  - **sex** Male and Female percentages.
+
+  - **prior_observation** Prior number of days in observation at
+    cohort_start_date.
+
+  - **future_observation** Future number of days in observation since
+    cohort_start_date.
+
+  - **days_in_cohort** Number of days in the cohort, calculated as:
+    cohort_end_date - cohort_start_date + 1.
+
+  - **days_to_next_record** Number of days from one record the the
+    following record entry, calculated as: next_cohort_start_date -
+    cohort_end_date.
+
+  - **cohort_start_date**
+
+  - **cohort_start_year** year of the cohort_start_date.
+
+  - **cohort_start_month** year and month of the cohort_start_date.
+    Min/max, mean, median and quantiles are rounded to the nearest month
+    and formatted as YYYY-MM. Standard deviation is returned as a
+    numeric value measured in months.
+
+  - **cohort_end_date**
+
+  - **cohort_end_year** year of the cohort_end_date.
+
+  - **cohort_end_month** year and month of the cohort_end_date,
+    summarised as for cohort_start_month.
+
+  Legacy: for backwards compatibility if `demographics = TRUE` the
+  following values will be included: c("age", "sex",
+  "prior_observation", "future_observation", "days_in_cohort",
+  "days_to_next_record", "cohort_start_date", "cohort_end_date"), if
+  `demographics = FALSE` then character() will be used.
 
 - ageGroup:
 
-  A list of age groups to stratify results by.
+  A list of age groups. Age groups appear after `age`, or after
+  `age_in_months` if `age` is not included, or at the end of the
+  demographics if neither is included.
 
 - tableIntersectFlag:
 
@@ -195,7 +239,7 @@ cdm$cohort1 |>
 #> ℹ summarising cohort cohort_2
 #> ℹ summarising cohort cohort_3
 #> ✔ summariseCharacteristics finished!
-#> Rows: 920
+#> Rows: 741
 #> Columns: 13
 #> $ result_id        <int> 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,…
 #> $ cdm_name         <chr> "PP_MOCK", "PP_MOCK", "PP_MOCK", "PP_MOCK", "PP_MOCK"…
@@ -203,11 +247,11 @@ cdm$cohort1 |>
 #> $ group_level      <chr> "cohort_1", "cohort_1", "cohort_1", "cohort_1", "coho…
 #> $ strata_name      <chr> "overall", "overall", "overall", "overall", "overall"…
 #> $ strata_level     <chr> "overall", "overall", "overall", "overall", "overall"…
-#> $ variable_name    <chr> "Number records", "Number subjects", "Cohort start da…
-#> $ variable_level   <chr> NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, N…
+#> $ variable_name    <chr> "Number records", "Number subjects", "Age", "Age", "A…
+#> $ variable_level   <chr> NA, NA, NA, NA, NA, NA, NA, NA, NA, "Female", "Female…
 #> $ estimate_name    <chr> "count", "count", "min", "q25", "median", "q75", "max…
-#> $ estimate_type    <chr> "integer", "integer", "date", "date", "date", "date",…
-#> $ estimate_value   <chr> "4", "4", "1929-10-18", "1941-05-15", "1946-12-21", "…
+#> $ estimate_type    <chr> "integer", "integer", "integer", "integer", "integer"…
+#> $ estimate_value   <chr> "4", "4", "4", "8", "14", "21", "26", "14.5", "9.8826…
 #> $ additional_name  <chr> "overall", "overall", "overall", "overall", "overall"…
 #> $ additional_level <chr> "overall", "overall", "overall", "overall", "overall"…
 

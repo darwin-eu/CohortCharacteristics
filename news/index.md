@@ -1,5 +1,29 @@
 # Changelog
 
+## CohortCharacteristics 1.2.0
+
+CRAN release: 2026-11-28
+
+- Explicitly provide which demographics to be calculated by
+  [@catalamarti](https://github.com/catalamarti) in
+  [\#426](https://github.com/darwin-eu/CohortCharacteristics/issues/426)
+- Add new options in demographics: “age_in_month”“,”cohort_start_year”,
+  “cohort_start_month”, “cohort_end_year”, “cohort_end_month” by
+  [@catalamarti](https://github.com/catalamarti) in
+  [\#426](https://github.com/darwin-eu/CohortCharacteristics/issues/426)
+- Add safe parser for integer64 by
+  [@catalamarti](https://github.com/catalamarti) in
+  [\#427](https://github.com/darwin-eu/CohortCharacteristics/issues/427)
+- Arrange variable levels alphabetically by
+  [@catalamarti](https://github.com/catalamarti) in
+  [\#430](https://github.com/darwin-eu/CohortCharacteristics/issues/430)
+- Allow visOmopResults to rename cdm_name by
+  [@catalamarti](https://github.com/catalamarti) in
+  [\#428](https://github.com/darwin-eu/CohortCharacteristics/issues/428)
+- Add minimum frequency in settings of LSC by
+  [@catalamarti](https://github.com/catalamarti) in
+  [\#429](https://github.com/darwin-eu/CohortCharacteristics/issues/429)
+
 ## CohortCharacteristics 1.1.4
 
 CRAN release: 2026-11-19

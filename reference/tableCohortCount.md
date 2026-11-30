@@ -98,5 +98,5 @@ tableCohortCount(result)
   
 
 
-CDM name
+Data source
 ```
