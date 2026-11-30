@@ -50,7 +50,7 @@ tableCharacteristics <- function(result,
       header = header,
       groupColumn = groupColumn,
       hide = hide,
-      rename = c("CDM name" = "cdm_name"),
+      rename = character(),
       modifyResults = \(x, ...) {
         x |>
           dplyr::filter(!stringr::str_detect(.data$estimate_name, "^density_[xy]"))

@@ -98,6 +98,7 @@ test_that("basic functionality summarise large scale characteristics", {
         minimumFrequency = 0
       )
   )
+  expect_identical(omopgenerics::settings(result)$minimum_frequency, rep("0", 2))
   result <- result |> omopgenerics::splitAdditional()
   conceptId <- c(317009, 317009, 378253, 378253, 4266367, 4266367)
   windowName <- rep(c("0 to 0", "-inf to -366"), 3)
@@ -243,12 +244,13 @@ test_that("basic functionality summarise large scale characteristics", {
                                     minimumFrequency = 0
                                   )))
 
-  # minimum frequencey
+  # minimum frequency
   expect_message(result <- cdm$cohort_interest |>
                    summariseLargeScaleCharacteristics(
                      eventInWindow = c("condition_occurrence", "drug_exposure"),
                      minimumFrequency = 0.5
                    ))
+  expect_identical(omopgenerics::settings(result)$minimum_frequency, rep("0.5", 2))
 
   # empty event table
   cdm$visit_occurrence <- cdm$visit_occurrence |>
@@ -294,6 +296,7 @@ test_that("basic functionality summarise large scale characteristics", {
         includeSource = FALSE
       )
   )
+  expect_identical(omopgenerics::settings(result1)$minimum_frequency, "0.005")
   expect_true("concept_id" %in% colnames(tidy(result1)))
   expect_no_error(
     result2 <- cdm$my_cohort |>
@@ -390,6 +393,7 @@ test_that("basic functionality summarise large scale characteristics", {
       )
   )
   expect_identical(result3, omopgenerics::bind(result1, result2))
+  expect_identical(omopgenerics::settings(result3)$minimum_frequency, rep("0", 4))
 
   dropCreatedTables(cdm = cdm)
 
@@ -462,4 +466,19 @@ test_that("basic functionality summarise large scale characteristics", {
   expect_identical(atc_result1, atc_result2)
 
   dropCreatedTables(cdm = cdm)
+})
+
+test_that("empty large scale characteristics retain minimum frequency settings", {
+  cdm <- mockCohortCharacteristics() |> copyCdm()
+  on.exit(dropCreatedTables(cdm), add = TRUE)
+
+  result <- cdm$cohort1 |>
+    dplyr::filter(FALSE) |>
+    summariseLargeScaleCharacteristics(
+      eventInWindow = "condition_occurrence",
+      minimumFrequency = 0.25
+    )
+
+  expect_equal(nrow(result), 0L)
+  expect_identical(omopgenerics::settings(result)$minimum_frequency, "0.25")
 })

@@ -9,7 +9,8 @@ summariseCharacteristics(
   cohortId = NULL,
   strata = list(),
   counts = TRUE,
-  demographics = TRUE,
+  demographics = c("age", "sex", "prior_observation", "future_observation",
+    "days_in_cohort", "days_to_next_record", "cohort_start_date", "cohort_end_date"),
   ageGroup = NULL,
   tableIntersectFlag = list(),
   tableIntersectCount = list(),
@@ -40,11 +41,42 @@ must have been added as additional columns in the cohort table.}
 \item{counts}{TRUE or FALSE. If TRUE, record and person counts will
 be produced.}
 
-\item{demographics}{TRUE or FALSE. If TRUE, patient demographics (cohort
-start date, cohort end date, age, sex, prior observation, and future
-observation will be summarised).}
+\item{demographics}{A character vector indicating which demographic variables
+to include in the characterisation, in the order supplied. The following
+options are allowed:
+\itemize{
+\item \strong{age} Age in years measured at cohort_start_date.
+\item \strong{age_in_months} Age in months measured at cohort_start_date.
+\item \strong{sex} Male and Female percentages.
+\item \strong{prior_observation} Prior number of days in observation at
+cohort_start_date.
+\item \strong{future_observation} Future number of days in observation since
+cohort_start_date.
+\item \strong{days_in_cohort} Number of days in the cohort, calculated as:
+cohort_end_date - cohort_start_date + 1.
+\item \strong{days_to_next_record} Number of days from one record the the following
+record entry, calculated as: next_cohort_start_date - cohort_end_date.
+\item \strong{cohort_start_date}
+\item \strong{cohort_start_year} year of the cohort_start_date.
+\item \strong{cohort_start_month} year and month of the cohort_start_date.
+Min/max, mean, median and quantiles are rounded to the nearest month and
+formatted as YYYY-MM.
+Standard deviation is returned as a numeric value measured in months.
+\item \strong{cohort_end_date}
+\item \strong{cohort_end_year} year of the cohort_end_date.
+\item \strong{cohort_end_month} year and month of the cohort_end_date, summarised as
+for cohort_start_month.
+}
 
-\item{ageGroup}{A list of age groups to stratify results by.}
+Legacy: for backwards compatibility if \code{demographics = TRUE} the following
+values will be included: c("age", "sex", "prior_observation",
+"future_observation", "days_in_cohort", "days_to_next_record",
+"cohort_start_date", "cohort_end_date"), if \code{demographics = FALSE} then
+character() will be used.}
+
+\item{ageGroup}{A list of age groups. Age groups appear
+after \code{age}, or after \code{age_in_months} if \code{age} is not included, or at the end
+of the demographics if neither is included.}
 
 \item{tableIntersectFlag}{A list of arguments that uses
 PatientProfiles::addTableIntersectFlag() to add variables to summarise.}

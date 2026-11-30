@@ -1,3 +1,72 @@
+test_that("a second age call is requested only for both units", {
+  for (ageGroup in list(NULL, list(c(0, 150)))) {
+    parameters <- lapply(
+      list(character(), "age", "age_in_months", c("age", "age_in_months")),
+      function(demographics) demographicParameters(ageGroup, demographics)
+    )
+    expect_identical(
+      vapply(parameters, function(x) x$age, logical(1)),
+      c(FALSE, TRUE, TRUE, TRUE)
+    )
+    expect_identical(
+      vapply(parameters, function(x) x$age2, logical(1)),
+      c(FALSE, FALSE, FALSE, TRUE)
+    )
+    expect_identical(
+      vapply(parameters, function(x) x$ageUnit, character(1)),
+      c("years", "years", "months", "years")
+    )
+  }
+})
+
+test_that("cohort months are formatted after summarising", {
+  expect_identical(
+    formatCohortMonth(c(2020 * 12 + 12, 2021 * 12 + 1, 2020 * 12 + 12.6, NA)),
+    c("2020-12", "2021-01", "2021-01", NA_character_)
+  )
+  cdm <- mockCohortCharacteristics(
+    my_cohort = dplyr::tibble(
+      cohort_definition_id = 1L,
+      subject_id = 1:3,
+      cohort_start_date = as.Date(c("2019-12-01", "2020-01-01", "2020-02-01")),
+      cohort_end_date = as.Date(c("2020-01-01", "2020-02-01", "2021-12-01")),
+      weight = c(1, 1, 2)
+    )
+  ) |>
+    copyCdm()
+  result <- summariseCharacteristics(
+    cdm$my_cohort,
+    demographics = c("cohort_start_month", "cohort_end_month", "days_in_cohort"),
+    counts = FALSE,
+    estimates = list(numeric = c("sd", "q10", "count_missing", "percentage_missing"))
+  )
+  months <- result |>
+    dplyr::filter(.data$variable_name %in% c("Cohort start month", "Cohort end month"))
+  calendar <- months |>
+    dplyr::filter(.data$estimate_name != "sd", !grepl("missing", .data$estimate_name))
+  expect_setequal(calendar$estimate_name, c("min", "q10", "q25", "median", "q75", "max", "mean"))
+  expect_true(all(grepl("^[0-9]{4}-(0[1-9]|1[0-2])$", calendar$estimate_value)))
+  expect_identical(unique(calendar$estimate_type), "character")
+  expect_identical(unique(months$estimate_type[months$estimate_name == "sd"]), "numeric")
+  expect_equal(as.numeric(months$estimate_value[months$estimate_name == "sd"]), c(1, 13))
+  expect_true("sd" %in% result$estimate_name[result$variable_name == "Days in cohort"])
+  expect_identical(
+    months$estimate_value[months$estimate_name == "mean"],
+    c("2020-01", "2020-09")
+  )
+  expect_true(all(months$estimate_value[grepl("missing", months$estimate_name)] == "0"))
+  expect_setequal(
+    months$estimate_type[grepl("missing", months$estimate_name)],
+    c("integer", "percentage")
+  )
+  expect_no_error(tableCharacteristics(result, type = "tibble"))
+  weighted <- summariseCharacteristics(
+    cdm$my_cohort, demographics = "cohort_end_month", counts = FALSE, weights = "weight"
+  )
+  expect_identical(weighted$estimate_value[weighted$estimate_name == "mean"], "2021-01")
+  dropCreatedTables(cdm)
+})
+
 test_that("test summariseCharacteristics", {
   person <- dplyr::tibble(
     person_id = c(1, 2, 3) |> as.integer(),
@@ -334,6 +403,83 @@ test_that("test summariseCharacteristics", {
       "Future observation"
     ) %in% result$variable_name
   ))
+
+  # Each demographic can be requested independently or together.
+  legacyDemographics <- c(
+    "age", "sex", "prior_observation", "future_observation", "days_in_cohort",
+    "days_to_next_record", "cohort_start_date", "cohort_end_date"
+  )
+  selectedDemographics <- c(
+    legacyDemographics, "age_in_months", "cohort_start_year",
+    "cohort_start_month", "cohort_end_year", "cohort_end_month"
+  )
+  selectedResult <- summariseCharacteristics(
+    cdm$dus_cohort, demographics = selectedDemographics, counts = FALSE
+  )
+  for (demographic in selectedDemographics) {
+    singleResult <- summariseCharacteristics(
+      cdm$dus_cohort, demographics = demographic, counts = FALSE
+    )
+    label <- stringr::str_to_sentence(gsub("_", " ", demographic))
+    expect_identical(unique(singleResult$variable_name), label)
+    expect_equal(
+      as.data.frame(singleResult),
+      as.data.frame(dplyr::filter(selectedResult, .data$variable_name == label))
+    )
+  }
+  expect_equal(
+    summariseCharacteristics(cdm$dus_cohort, demographics = legacyDemographics),
+    summariseCharacteristics(cdm$dus_cohort, demographics = TRUE)
+  )
+  expectedMin <- c(
+    "Age in months" = 53, "Cohort start year" = 1990,
+    "Cohort end year" = 1990, "Days to next record" = 365
+  )
+  for (label in names(expectedMin)) {
+    expect_equal(
+      selectedResult |>
+        dplyr::filter(
+          .data$group_level == "exposed", .data$variable_name == label,
+          .data$estimate_name == "min"
+        ) |>
+        dplyr::pull("estimate_value") |>
+        as.numeric(),
+      unname(expectedMin[label])
+    )
+  }
+  monthResult <- selectedResult |>
+    dplyr::filter(.data$variable_name %in% c("Cohort start month", "Cohort end month"))
+  expect_identical(
+    unique(monthResult$estimate_type[monthResult$estimate_name == "sd"]), "numeric"
+  )
+  monthResult <- monthResult |>
+    dplyr::filter(.data$estimate_name != "sd")
+  expect_identical(unique(monthResult$estimate_type), "character")
+  expect_true(all(grepl("^[0-9]{4}-(0[1-9]|1[0-2])$", monthResult$estimate_value)))
+  expect_identical(
+    monthResult$estimate_value[
+      monthResult$group_level == "exposed" & monthResult$estimate_name == "min"
+    ],
+    rep("1990-04", 2)
+  )
+  ageGroups <- list("Age group" = list("0 to 4" = c(0, 4), "5+" = c(5, Inf)))
+  groupedResult <- summariseCharacteristics(
+    cdm$dus_cohort, demographics = "age_in_months", ageGroup = ageGroups,
+    counts = FALSE
+  )
+  expect_setequal(unique(groupedResult$variable_name), c("Age in months", "Age group"))
+  groupOnlyResult <- summariseCharacteristics(
+    cdm$dus_cohort, demographics = FALSE, ageGroup = ageGroups, counts = FALSE
+  )
+  expect_identical(unique(groupOnlyResult$variable_name), "Age group")
+  expect_equal(
+    summariseCharacteristics(cdm$dus_cohort, demographics = character()),
+    summariseCharacteristics(cdm$dus_cohort, demographics = FALSE)
+  )
+  for (invalid in list("unknown", c("age", "age"), NA, c(TRUE, FALSE), NULL)) {
+    expect_error(summariseCharacteristics(cdm$dus_cohort, demographics = invalid))
+  }
+
   expect_no_error(result <- summariseCharacteristics(
     cdm$dus_cohort,
     demographics = TRUE
@@ -1460,6 +1606,39 @@ test_that("output is always the same", {
   dropCreatedTables(cdm = cdm2)
 })
 
+test_that("variable levels are sorted without changing variable order", {
+  cohort <- dplyr::tibble(
+    cohort_definition_id = 1L,
+    subject_id = 1:3,
+    cohort_start_date = as.Date("2020-01-01"),
+    cohort_end_date = as.Date("2020-01-01"),
+    zebra = c("c", "a", "b"),
+    alpha = c("b", "c", "a")
+  )
+  cdm <- mockCohortCharacteristics(test_cohort = cohort) |>
+    copyCdm()
+  on.exit(dropCreatedTables(cdm = cdm))
+
+  result <- summariseCharacteristics(
+    cdm$test_cohort,
+    counts = FALSE,
+    demographics = FALSE,
+    otherVariables = c("zebra", "alpha")
+  )
+
+  expect_identical(unique(result$variable_name), c("Zebra", "Alpha"))
+  expect_equal(
+    result |>
+      dplyr::select("variable_name", "variable_level") |>
+      dplyr::distinct(),
+    dplyr::tibble(
+      variable_name = rep(c("Zebra", "Alpha"), each = 3),
+      variable_level = rep(c("A", "B", "C"), 2)
+    ),
+    ignore_attr = TRUE
+  )
+})
+
 test_that("arrange ageGroup", {
   person <- dplyr::tibble(
     person_id = c(1L, 2L),
@@ -1548,6 +1727,78 @@ test_that("arrange ageGroup", {
   dropCreatedTables(cdm = cdm)
 })
 
+test_that("demographics retain the supplied order and position age groups", {
+  skip_on_cran()
+  cdm <- mockCohortCharacteristics(
+    my_cohort = dplyr::tibble(
+      cohort_definition_id = 1L,
+      subject_id = 1:3,
+      cohort_start_date = as.Date("2020-01-01"),
+      cohort_end_date = as.Date("2020-01-10"),
+      custom = 1:3
+    )
+  ) |>
+    copyCdm()
+  on.exit(dropCreatedTables(cdm))
+
+  ageGroups <- list(
+    "Age group" = list("0 to 49" = c(0, 49), "50+" = c(50, Inf)),
+    "Age band" = list("All ages" = c(0, Inf))
+  )
+  cases <- list(
+    list(
+      demographics = rev(demographicsOptions), ageGroup = NULL,
+      expected = stringr::str_to_sentence(
+        gsub("_", " ", rev(demographicsOptions))
+      )
+    ),
+    list(
+      demographics = c(
+        "cohort_end_date", "age_in_months", "sex", "age", "days_in_cohort"
+      ),
+      ageGroup = ageGroups,
+      expected = c(
+        "Cohort end date", "Age in months", "Sex", "Age", "Age group", "Age band",
+        "Days in cohort"
+      )
+    ),
+    list(
+      demographics = c("sex", "age", "cohort_start_date"), ageGroup = ageGroups,
+      expected = c("Sex", "Age", "Age group", "Age band", "Cohort start date")
+    ),
+    list(
+      demographics = c(
+        "sex", "age_in_months", "cohort_start_date", "days_in_cohort"
+      ),
+      ageGroup = ageGroups,
+      expected = c(
+        "Sex", "Age in months", "Age group", "Age band", "Cohort start date",
+        "Days in cohort"
+      )
+    ),
+    list(
+      demographics = c("days_in_cohort", "sex", "cohort_end_date"),
+      ageGroup = ageGroups,
+      expected = c(
+        "Days in cohort", "Sex", "Cohort end date", "Age group", "Age band"
+      )
+    ),
+    list(
+      demographics = character(), ageGroup = ageGroups,
+      expected = c("Age group", "Age band")
+    )
+  )
+
+  for (case in cases) {
+    result <- summariseCharacteristics(
+      cdm$my_cohort, demographics = case$demographics, ageGroup = case$ageGroup,
+      counts = FALSE, otherVariables = "custom"
+    )
+    expected <- c(case$expected, "Custom")
+    expect_identical(unique(result$variable_name), expected)
+  }
+})
+
 test_that("test estimates", {
   skip_on_cran()
   cdm <- mockCohortCharacteristics() |>
@@ -1564,6 +1815,25 @@ test_that("test estimates", {
     sort()
   expect_true(all(c("min", "q25","median",
                           "q75","max","mean","sd","density_x","density_y") %in% estimatesAge))
+
+  # variable-specific estimate names work for derived demographics
+  resultDays <- cdm$cohort1 |>
+    summariseCharacteristics(
+      demographics = "days_in_cohort",
+      estimates = list(days_in_cohort = "density")
+    ) |>
+    dplyr::filter(.data$variable_name == "Days in cohort")
+  daysDensityEstimates <- stringr::str_remove(
+    resultDays$estimate_name[grepl("^density_[xy]", resultDays$estimate_name)],
+    "_\\d+$"
+  )
+  expect_true(all(c("density_x", "density_y") %in% daysDensityEstimates))
+  expect_true(all(grepl("^density_[xy]_[0-9]+$", resultDays$estimate_name[
+    grepl("^density_[xy]", resultDays$estimate_name)
+  ])))
+  expect_true(all(is.finite(as.numeric(resultDays$estimate_value[
+    grepl("^density_[xy]", resultDays$estimate_name)
+  ]))))
 
   resultNormal <- cdm$cohort1 |>
     summariseCharacteristics() |>

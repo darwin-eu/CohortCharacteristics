@@ -131,7 +131,7 @@ summariseLargeScaleCharacteristics <- function(cohort,
   # return empty cohort summarise Result if cohort table is empty
   if(omopgenerics::isTableEmpty(cohort)){
     cli::cli_inform("Empty cohort table: returning empty summarised result")
-    return(.buildEmptyLscResultFromAnalyses(analyses))
+    return(.buildEmptyLscResultFromAnalyses(analyses, minimumFrequency))
   }
 
   # warn if strata has missing values
@@ -155,7 +155,7 @@ summariseLargeScaleCharacteristics <- function(cohort,
   # return empty cohort summarise Result if cohort table is empty after filter
   if(omopgenerics::isTableEmpty(cohort)){
     cli::cli_inform("Empty cohort table after filter to cohortId: returning empty summarised result")
-    return(.buildEmptyLscResultFromAnalyses(analyses))
+    return(.buildEmptyLscResultFromAnalyses(analyses, minimumFrequency))
   }
 
   x <- getInitialTable(cohort, tablePrefix, indexDate, censorDate)
@@ -203,6 +203,7 @@ summariseLargeScaleCharacteristics <- function(cohort,
   }
 
   cli::cli_progress_message("Formatting result")
+
   # calculate denominators
   den <- denominatorCounts(cohort, x, strata, window, tablePrefix)
 
@@ -226,9 +227,15 @@ summariseLargeScaleCharacteristics <- function(cohort,
       names_to = "estimate_name",
       values_to = "estimate_value"
     ) |>
-    dplyr::mutate(estimate_type = dplyr::if_else(
-      .data$estimate_name == "count", "integer", "percentage"
-    )) |>
+    dplyr::mutate(
+      estimate_type = dplyr::if_else(
+        .data$estimate_name == "count", "integer", "percentage"
+      ),
+      dplyr::across(
+        dplyr::any_of(c("concept_id", "source_concept_id")),
+        printInteger
+      )
+    ) |>
     omopgenerics::uniteAdditional(cols = addCols)
 
   # add result_id
@@ -244,7 +251,8 @@ summariseLargeScaleCharacteristics <- function(cohort,
         dplyr::mutate(
           result_type = "summarise_large_scale_characteristics",
           package_name = "CohortCharacteristics",
-          package_version = pkgVersion()
+          package_version = pkgVersion(),
+          minimum_frequency = .env$minimumFrequency
         )
     )
 
@@ -684,23 +692,23 @@ getTableWindow <- function(table, window, tablePrefix) {
     )
   return(tableWindow)
 }
-.buildEmptyLscResultFromAnalyses <-  function(analyses) {
-
+.buildEmptyLscResultFromAnalyses <-  function(analyses, minimumFrequency) {
   sets <- analyses |>
-    dplyr::distinct(
-      table_name = .data$table,
-      type       = .data$type,
-      analysis   = .data$analysis
-    ) |>
+    dplyr::distinct(.data$table, .data$type, .data$analysis) |>
     dplyr::mutate(
-      result_id       = as.integer(dplyr::row_number()),
-      result_type     = "summarise_large_scale_characteristics",
-      package_name    = "CohortCharacteristics",
-      package_version = pkgVersion()
+      result_id = as.integer(dplyr::row_number()),
+      result_type = "summarise_large_scale_characteristics",
+      package_name = "CohortCharacteristics",
+      package_version = pkgVersion(),
+      minimum_frequency = .env$minimumFrequency
     )
 
-  omopgenerics::newSummarisedResult(
-    x        = omopgenerics::emptySummarisedResult(),
-    settings = sets
-  )
+  omopgenerics::emptySummarisedResult(settings = sets)
+}
+printInteger <- function(x) {
+  if (inherits(x, "integer64")) {
+    as.character(round(x, digits = 0))
+  } else {
+    sprintf("%.0f", x)
+  }
 }

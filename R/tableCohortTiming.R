@@ -65,7 +65,7 @@ tableCohortTiming <- function(result,
       header = header,
       groupColumn = groupColumn,
       hide = hide,
-      rename = c("CDM name" = "cdm_name"),
+      rename = character(),
       modifyResults = \(x, ...) {
         x <- x |>
           dplyr::filter(!.data$estimate_name %in% c("density_x", "density_y"))

@@ -1,4 +1,13 @@
 
+# CohortCharacteristics 1.2.0
+
+* Explicitly provide which demographics to be calculated by @catalamarti in #426
+* Add new options in demographics: "age_in_month"", "cohort_start_year", "cohort_start_month", "cohort_end_year", "cohort_end_month" by @catalamarti in #426
+* Add safe parser for integer64 by @catalamarti in #427
+* Arrange variable levels alphabetically by @catalamarti in #430
+* Allow visOmopResults to rename cdm_name by @catalamarti in #428
+* Add minimum frequency in settings of LSC by @catalamarti in #429
+
 # CohortCharacteristics 1.1.4
 
 * Fix edge case with large scale characteristics in Databricks by @cecicampanile in #423
